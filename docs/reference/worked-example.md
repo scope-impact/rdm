@@ -33,7 +33,14 @@ Löyly knows nothing of RDM or Allure:
   clause referenced; the evidence bundle carries the verification report. CI runs it
   all on every change to RDM.
 
-Its README says how to run it. Its traceability, from its knowledge graph,
+Its README says how to run it. For the companion validation of Löyly's
+`loyly-clj` + Pi durable harness (`53` stamped Gherkin requirements, Malli
+formal examiner, independent evidence auditor, Code Health gate, and OCI 1.1
+provenance/study referrers), see
+[`examples/loyly-clj-harness`](https://github.com/scope-impact/rdm/tree/main/examples/loyly-clj-harness)
+(`CSV-CLJ-001`).
+
+Its traceability, from its knowledge graph,
 the same way as [RDM's own](../traceability-map.md) (from the spec alone
 when the build has no results of its suites):
 

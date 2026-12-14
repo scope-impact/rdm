@@ -1,6 +1,16 @@
 name: Test
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      loyly_repo:
+        description: "Löyly repository for loyly-clj tool validation"
+        default: "scope-impact/loyly"
+      loyly_ref:
+        description: "Löyly ref (branch or commit) for loyly-clj tool validation"
+        default: "master"
 
 permissions:
   contents: read
@@ -148,3 +158,102 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TEST_OUTCOME: ${{ job.status }}   # failure when a test or an evidence step failed
         run: scripts/push-allure-oci.sh loyly-pi-harness-allure examples/loyly-pi-harness/oci-evidence
+
+  # Löyly's loyly-clj + pi-durable harness, audited from outside
+  # (examples/loyly-clj-harness, CSV-CLJ-001): runs bin/loyly-clj spec (53
+  # Gherkin scenarios) + formal + analyze + tsc + node smoke + legacy oracle,
+  # converts results to Allure, and runs all RDM gates.
+  loyly-clj-harness:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write   # the evidence, to GHCR
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out Löyly (loyly-clj)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ inputs.loyly_repo || 'scope-impact/loyly' }}
+          ref: ${{ inputs.loyly_ref || 'master' }}
+          path: loyly-clj
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Detect loyly-clj harness
+        id: detect
+        run: |
+          if [ -x loyly-clj/bin/loyly-clj ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::loyly-clj/bin/loyly-clj not yet on target ref; skipping live suite until Löyly PR merges"
+          fi
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - name: Install RDM
+        run: uv sync --all-extras
+      - name: Static checklist gap checks (CSV-CLJ-001 & DC-001)
+        working-directory: examples/loyly-clj-harness
+        run: |
+          uv run rdm gap csv_tool_validation dhf/documents/tool_validation.md
+          uv run rdm gap part11_document_control ../../dhf/documents/document_control.md
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: '22'
+      - name: Install babashka & clj-kondo
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools/bin" && cd "$RUNNER_TEMP/tools"
+          bb=1.13.226; tgz="babashka-$bb-linux-amd64-static.tar.gz"
+          curl -fsSL -O "https://github.com/babashka/babashka/releases/download/v$bb/$tgz"
+          curl -fsSL -O "https://github.com/babashka/babashka/releases/download/v$bb/$tgz.sha256"
+          echo "$(cat "$tgz.sha256")  $tgz" | sha256sum -c
+          tar xzf "$tgz" -C "$RUNNER_TEMP/tools/bin"
+          curl -fsSL https://raw.githubusercontent.com/clj-kondo/clj-kondo/master/script/install-clj-kondo | bash -s -- --dir "$RUNNER_TEMP/tools/bin"
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
+      - name: Run Löyly loyly-clj acceptance suites through the bridge
+        if: steps.detect.outputs.present == 'true'
+        working-directory: examples/loyly-clj-harness
+        run: ./run-acceptance.sh ../../loyly-clj
+      - name: RDM gates over loyly-clj harness (CSV-CLJ-001)
+        if: steps.detect.outputs.present == 'true'
+        working-directory: examples/loyly-clj-harness
+        run: |
+          uv run rdm story verify --dhf dhf --allure-results dhf/allure-results -o dhf/data/verification.yml
+          uv run rdm story release-gate --dhf dhf --allure-results dhf/allure-results
+          uv run rdm graph validate --dhf dhf --allure-results dhf/allure-results --checklist csv_tool_validation
+          uv run rdm story evidence-bundle --dhf dhf --allure-results dhf/allure-results -o release-evidence
+      - name: Upload loyly-clj release evidence
+        if: steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: loyly-clj-harness-evidence
+          path: examples/loyly-clj-harness/release-evidence
+      - name: Render CSV-CLJ-001 with this run's verification
+        if: ${{ !cancelled() && steps.detect.outputs.present == 'true' }}
+        working-directory: examples/loyly-clj-harness
+        run: |
+          set +e; status=0
+          mkdir -p oci-evidence dhf/data
+          [ -d dhf/allure-results ] && cp -R dhf/allure-results oci-evidence/ || status=1
+          [ -f dhf/data/verification.yml ] || uv run rdm story verify --dhf dhf --allure-results dhf/allure-results -o dhf/data/verification.yml || status=1
+          if [ -f dhf/data/verification.yml ]; then
+            cp dhf/data/verification.yml oci-evidence/
+            uv run rdm render dhf/documents/tool_validation.md dhf/config.yml dhf/data/verification.yml \
+              > oci-evidence/loyly-clj-tool-validation.md || { rm -f oci-evidence/loyly-clj-tool-validation.md; status=1; }
+          fi
+          exit $status
+      - uses: oras-project/setup-oras@5e2f2482b30b0cb3e14e67f89a80c88c659a7c63 # v2.0.3
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.detect.outputs.present == 'true' }}
+        with:
+          version: 1.3.6
+      - name: Push evidence to GHCR (ghcr.io/scope-impact/rdm/loyly-clj-harness-allure)
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.detect.outputs.present == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEST_OUTCOME: ${{ job.status }}
+        run: scripts/push-allure-oci.sh loyly-clj-harness-allure examples/loyly-clj-harness/oci-evidence

@@ -1,0 +1,12 @@
+# Render configuration (rdm render <template> dhf/config.yml <data files…>).
+md_extensions: []
+
+# Löyly's Clojure/ClojureScript + Pi durable harness (loyly-clj + pi-durable):
+# 53 stamped Gherkin scenarios across harness/specs/cycle.spec.feature and
+# harness/project/loyly/cycle.spec.feature.
+spec:
+  features:
+    - "../../../loyly-clj/harness/specs/*.feature"
+    - "../../../loyly-clj/harness/project/loyly/*.feature"
+  id: "(?:cycle|formal|loyly-cycle|loyly-formal)-\\d+"
+  needs: feature
