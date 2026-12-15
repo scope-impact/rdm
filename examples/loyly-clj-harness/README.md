@@ -3,7 +3,7 @@
 [Löyly](https://github.com/scope-impact/loyly) is an agentic software factory:
 its spec is the source of truth and implementations are regenerated from it.
 Its `loyly-clj` + `pi-durable` harness (on the `master` / `loyly-clj` lineage)
-publishes 53 stamped Gherkin requirements across two feature files
+publishes 54 stamped Gherkin requirements across two feature files
 (`harness/specs/cycle.spec.feature` and
 `harness/project/loyly/cycle.spec.feature`), verified by an executable spec
 runner (`bin/loyly-clj spec`), a Malli formal examiner (`bin/loyly-clj formal`),
@@ -19,8 +19,8 @@ auxiliary suite into standard Allure results tagged with the exact Löyly commit
 | Path | Role |
 |---|---|
 | `../../loyly-clj/` | Local or CI checkout of Löyly (`master` / `loyly-clj` branch, gitignored in RDM) |
-| `dhf/config.yml` | Custom `spec:` mapping reading Löyly's 53 stamped `@cycle-*`, `@formal-*`, `@loyly-cycle-*`, `@loyly-formal-*` scenarios |
-| `dhf/documents/tool_validation.md` | **The final document** (`CSV-CLJ-001`, proposed): intended use, architecture, 12-risk register (`RISK-CLJ-001`..`RISK-CLJ-012`), whole spec with live verification table, AI analysis, assurance, record, Part 11 (`DC-001`), and change control |
+| `dhf/config.yml` | Custom `spec:` mapping reading Löyly's 54 stamped `@cycle-*`, `@formal-*`, `@loyly-cycle-*`, `@loyly-formal-*` scenarios |
+| `dhf/documents/tool_validation.md` | **The final document** (`CSV-CLJ-001`, proposed): intended use, architecture, 13-risk register (`RISK-CLJ-001`..`RISK-CLJ-013`), whole spec with live verification table, AI analysis, assurance, record, Part 11 (`DC-001`), and change control |
 | `dhf/documents/traceability_matrix.md` | Traceability matrix template rendered from `dhf/data/verification.yml` |
 | `bridge/spec_to_allure.py` | External bridge converting `bin/loyly-clj spec` scenario results and auxiliary suites into Allure `*-result.json` files |
 | `run-acceptance.sh` | Runs the full `loyly-clj` verification suite unchanged in an isolated copy and writes `dhf/allure-results/` |

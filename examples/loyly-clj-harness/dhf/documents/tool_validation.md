@@ -224,6 +224,19 @@ risks:
   acceptance:
     by: The harness's validation owner, by approving the pull request that records this register
     rationale: 'It fails safe: RDM''s release gate blocks any requirement lacking a passing Allure run, and Löyly''s own bidirectional spec runner fails on missing or orphan tags, so a lost claim halts release rather than passing silently.'
+- id: RISK-CLJ-013
+  category: security
+  stride: Information disclosure
+  status: proposed
+  hazard: Packaged cycle OCI images or OCI 1.1 referrers leak raw credentials, unredacted state keys or host user paths.
+  situation: Build configs, rootfs tar layers, Pulumi JSON state, SQLite provenance databases or REFI-QDA ZIP study archives carry unmasked secrets or host paths when pushed to a registry.
+  harm: Sensitive tokens, private keys or operator environment details are exposed in published artifacts or scan reports.
+  severity: Serious
+  probability: Possible
+  controls:
+  - cycle-033
+  residual:
+    probability: Rare
 ---
 
 # Computer software validation — Löyly's `loyly-clj` and Pi durable harness
@@ -233,7 +246,7 @@ Clojure/ClojureScript + Pi durable harness (`harness/loyly-clj/` and
 `harness/pi-durable/`) as a tool used in software production and quality
 management, following FDA's Computer Software Assurance risk-based framework
 ([[13485:4.1.6-procedure]]). It is a template rendered by `rdm render`: the
-risk policy and 12-risk register live in this file's frontmatter (evaluated by
+risk policy and 13-risk register live in this file's frontmatter (evaluated by
 RDM's release gate and SHACL graph checks), while the full Gherkin
 specification and executed verification matrix are merged from
 `dhf/data/verification.yml`. Electronic record controls under 21 CFR Part 11
@@ -246,7 +259,8 @@ commits, fences clean-room (or explicitly seeded incremental-slice) workspaces,
 orchestrates isolated Docker/Gondolin builder and independent black-box grader
 sessions, executes fresh blind refusal reviews, independent evidence audits,
 Code Health checks, parallel specialist panels, formal Malli contract proofs,
-hierarchical Bayesian posterior diagnostics, and OCI 1.1 provenance packaging.
+hierarchical Bayesian posterior diagnostics, and OCI 1.1 provenance packaging
+and deep secret scanning (`bin/loyly-oci-scan`).
 Its outputs — filed scores, evidence audits, Allure reports, and OCI 1.1
 referrers — govern whether regenerated product code may be promoted: it is used
 directly in software production and its artifacts are quality records
@@ -255,11 +269,14 @@ directly in software production and its artifacts are quality records
 ## Architecture
 
 The harness keeps pure policy, validation, scoring, evidence auditing,
-Code Health evaluation, OCI 1.1 packaging, and Bayesian posterior inference in
-portable `.cljc`/`.clj` modules under `harness/loyly-clj/`, isolates thin
-`@earendil-works/*` TypeScript shims and host-fenced CodeScene MCP tooling in
-`harness/pi-durable/`, and retains the legacy shell oracle (`harness/check.sh`)
-as the three-repository adoption check:
+Code Health evaluation, OCI 1.1 packaging/scanning, and Bayesian posterior
+inference in portable `.cljc`/`.clj` modules under `harness/loyly-clj/`,
+isolates thin `@earendil-works/*` TypeScript shims and host-fenced CodeScene
+MCP tooling in `harness/pi-durable/`, separates optional extensions physically
+under `plugins/` (`oci-supply-chain`, `agent-hooks`, `bayesian-posterior`,
+`c4-diagrams`, `codescene-health`, `senses-allure`, `qualitative-qda`), and
+retains the legacy shell oracle (`harness/check.sh`) as the three-repository
+adoption check:
 
 | Layer | Responsibility | Location |
 |---|---|---|
@@ -267,17 +284,17 @@ as the three-repository adoption check:
 | Sandboxes & probes | Isolated Docker/Compose/Gondolin room specs, read-only `mode=1777` `tmpfs`, container probes | `harness/loyly-clj/src/loyly/{sandbox,measure/exec,probes/*}` |
 | Evidence & quality gates | Verdict validation, independent evidence audit (`audit-evidence`), Code Health receipt (`code-health`), qualitative ICR gate | `harness/loyly-clj/src/loyly/{evidence/*,code_health.cljc,audit_evidence.clj}`, `harness/pi-durable/codescene-tool.ts` |
 | Formal examiner | Closed many-sorted Malli theory (28 sorts, 38 properties, invariants `I1`–`I13`, cycle spine `C1`–`C5`) | `harness/loyly-clj/formal/` |
-| Provenance & posterior | OCI 1.1 cycle images, provenance/infra-state/qualitative-study referrers, Allure 3 rendering, hierarchical Bayesian posterior | `harness/loyly-clj/src/loyly/{cycle_oci,oci/*,posterior*,render_allure}.*` |
-| Executable spec runner | Strict 1-to-1 bidirectional Gherkin tag verifier (`53` stamped scenarios) | `harness/specs/cycle.spec.feature`, `harness/project/loyly/cycle.spec.feature`, `harness/loyly-clj/src/loyly/spec_check*` |
+| Provenance, scanning & posterior | OCI 1.1 cycle images, referrers, deep OCI secret scanner (`bin/loyly-oci-scan`, SARIF 2.1.0), Allure 3 rendering, hierarchical Bayesian posterior | `harness/loyly-clj/src/loyly/{cycle_oci,oci/*,posterior*,render_allure}.*`, `plugins/` |
+| Executable spec runner | Strict 1-to-1 bidirectional Gherkin tag verifier (`54` stamped scenarios) | `harness/specs/cycle.spec.feature`, `harness/project/loyly/cycle.spec.feature`, `harness/loyly-clj/src/loyly/spec_check*` |
 
 ```mermaid
 flowchart LR
-    SPEC["Pinned Gherkin Specs<br/>cycle.spec.feature (53 items)"] --> CONTRACT["Live Contract & Fence<br/>loyly.live-contract"]
+    SPEC["Pinned Gherkin Specs<br/>cycle.spec.feature (54 items)"] --> CONTRACT["Live Contract & Fence<br/>loyly.live-contract"]
     CONTRACT --> BUILD["Sandboxed Builder + CodeScene<br/>pi-builder-extension.ts"]
     BUILD --> GRADE["Independent Grader & Blind Review<br/>distinct model families"]
     GRADE --> AUDIT["Evidence Audit & Code Health Gate<br/>loyly.evidence.audit + loyly.code-health"]
     AUDIT --> SCORE["Legacy Score, Allure 3 & Bayesian Posterior<br/>loyly.score + loyly.posterior"]
-    SCORE --> OCI["OCI 1.1 Image + Referrers<br/>provenance · infra-state · study"]
+    SCORE --> OCI["OCI 1.1 Image, Referrers & Deep Secret Scan<br/>provenance · infra-state · study · loyly-oci-scan"]
     SPEC --> FORMAL["Formal Malli Examiner<br/>I1..I13 · C1..C5"]
 ```
 
@@ -301,7 +318,7 @@ Gherkin requirement controls covering all five factors named in FDA CSA
 | Factor | Risks |
 |---|---|
 | Configuration and management | RISK-CLJ-001 (dirty/overlapping trees), RISK-CLJ-004 (formal pin drift), RISK-CLJ-009 (seed/lineage leakage), RISK-CLJ-012 (lost bridge claim) |
-| Security | RISK-CLJ-003 (verdict/digest tampering), RISK-CLJ-005 (sandbox/path escape) |
+| Security | RISK-CLJ-003 (verdict/digest tampering), RISK-CLJ-005 (sandbox/path escape), RISK-CLJ-013 (OCI secret/credential disclosure) |
 | Data integrity | RISK-CLJ-002 (same model / skipped blind review), RISK-CLJ-008 (stub evidence / hidden surprises), RISK-CLJ-010 (miscalibrated posterior / qualitative Rule 3) |
 | Data storage, data transfer | RISK-CLJ-007 (OCI image / referrer tamper), plus RDM's RISK-TOOL-009 and RISK-TOOL-010 |
 | Operation error | RISK-CLJ-006 (null/non-finite timeout bridge crash), RISK-CLJ-011 (provider model drift) |
@@ -312,9 +329,9 @@ Gherkin requirement controls covering all five factors named in FDA CSA
 
 ## Specification
 
-The harness's specification consists of 53 stamped Gherkin scenarios across
+The harness's specification consists of 54 stamped Gherkin scenarios across
 product-agnostic harness rules (`harness/specs/cycle.spec.feature`:
-`@cycle-001`..`@cycle-032`, `@formal-001`..`@formal-013`) and Löyly project
+`@cycle-001`..`@cycle-033`, `@formal-001`..`@formal-013`) and Löyly project
 specializations (`harness/project/loyly/cycle.spec.feature`:
 `@loyly-cycle-001`..`@loyly-cycle-005`, `@loyly-formal-001`..`@loyly-formal-003`).
 The table below summarizes executed verification status from `verification.yml`,
@@ -362,7 +379,7 @@ CSA §V.A for AI-assisted tooling (`RISK-CLJ-002`, `RISK-CLJ-005`,
 
 Proportionate to high process risk ([[CSA:assurance]], [[13485:4.1.6-proportionate]]):
 
-- **Scripted, automated Gherkin verification.** All 53 stamped scenarios are
+- **Scripted, automated Gherkin verification.** All 54 stamped scenarios are
   executed by `bin/loyly-clj spec` (enforcing strict 1-to-1 bidirectional tag
   coverage) and reconciled by RDM's release gate from the emitted Allure
   results.

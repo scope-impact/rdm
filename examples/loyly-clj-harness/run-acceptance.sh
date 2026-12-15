@@ -35,7 +35,7 @@ done
 
 status=0
 
-echo "== bin/loyly-clj spec (53 Gherkin scenarios)"
+echo "== bin/loyly-clj spec (54 Gherkin scenarios)"
 SPEC_LOG="$WORK/spec.log"
 T0="$(python3 -c 'import time; print(int(time.time()*1000))')"
 if (cd "$WORK" && bin/loyly-clj spec) >"$SPEC_LOG" 2>&1; then
