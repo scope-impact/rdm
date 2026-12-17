@@ -104,3 +104,82 @@ def test_a_result_that_cannot_be_read_is_never_a_pass(tmp_path: Path) -> None:
         assert data["unreadable"] == ["x-result.json"]
 
 
+@allure.tag("item-03-004")
+@allure.label("output", "examples/loyly-clj-harness/bridge/spec_to_allure.py")
+def test_loyly_clj_spec_bridge_emits_allure_results(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """item-03-004: the loyly-clj spec bridge maps passed/failed scenario lines
+    and untagged auxiliary suites into readable Allure results carrying commit
+    and worktree labels."""
+    import subprocess
+    import sys
+
+    repo_root = Path(__file__).resolve().parents[2]
+    bridge = repo_root / "examples" / "loyly-clj-harness" / "bridge" / "spec_to_allure.py"
+    log_file = tmp_path / "spec.log"
+    log_file.write_text(
+        "  ok    @cycle-001  Live check accepts pinned contract\n"
+        "  FAIL  @cycle-002 (harness/specs/cycle.spec.feature:18): dirty commit\n",
+        encoding="utf-8",
+    )
+    out_dir = tmp_path / "allure-out"
+    env = {"ALLURE_COMMIT": "2491c71", "ALLURE_WORKTREE": "dirty"}
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+
+    with verification_step("convert passed and failed loyly-clj spec lines into Allure results"):
+        proc = subprocess.run(
+            [sys.executable, str(bridge), "--spec-log", str(log_file), "--out", str(out_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert proc.returncode == 1, (proc.returncode, proc.stdout, proc.stderr)
+        report = allure_ingest.reconcile({"cycle-001", "cycle-002"}, out_dir)
+        assert report.unreadable == []
+        assert report.verified == ["cycle-001"], report.by_id
+        assert report.failed == ["cycle-002"], report.by_id
+        payloads = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(out_dir.glob("*-result.json"))]
+        by_tag = {
+            next(lb["value"] for lb in doc["labels"] if lb["name"] == "tag"): doc
+            for doc in payloads
+        }
+        for req_id, expected_status in (("cycle-001", "passed"), ("cycle-002", "failed")):
+            doc = by_tag[req_id]
+            labels = {(lb["name"], lb["value"]) for lb in doc["labels"]}
+            assert doc["status"] == expected_status
+            assert ("commit", "2491c71") in labels
+            assert ("worktree", "dirty") in labels
+        assert "harness/specs/cycle.spec.feature:18: dirty commit" in by_tag["cycle-002"]["statusDetails"]["message"]
+        passing_log = tmp_path / "passing.log"
+        passing_log.write_text("  ok    @cycle-001  Live check accepts pinned contract\n", encoding="utf-8")
+        passing_out = tmp_path / "allure-pass"
+        pass_proc = subprocess.run(
+            [sys.executable, str(bridge), "--spec-log", str(passing_log), "--out", str(passing_out)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert pass_proc.returncode == 0, (pass_proc.returncode, pass_proc.stderr)
+
+    with verification_step("record untagged auxiliary suites without introducing orphan requirement tags"):
+        aux_dir = tmp_path / "allure-aux"
+        for suite_name, code in (("loyly-formal", "0"), ("loyly-analyze", "1")):
+            proc = subprocess.run(
+                [sys.executable, str(bridge), "--suite", suite_name, "--exit-code", code, "--out", str(aux_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            assert proc.returncode == 0, proc.stderr
+        aux_docs = [json.loads(p.read_text(encoding="utf-8")) for p in sorted(aux_dir.glob("*-result.json"))]
+        assert len(aux_docs) == 2
+        statuses = {d["name"]: d["status"] for d in aux_docs}
+        assert statuses == {"loyly-formal": "passed", "loyly-analyze": "failed"}
+        for doc in aux_docs:
+            assert not any(lb["name"] == "tag" for lb in doc["labels"])
+        aux_report = allure_ingest.reconcile({"cycle-001"}, aux_dir)
+        assert aux_report.unreadable == []
+        assert aux_report.orphan_ids == []
+
+
+
