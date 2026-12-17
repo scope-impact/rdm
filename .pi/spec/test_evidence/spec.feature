@@ -76,3 +76,17 @@ Feature: Test evidence
       And executor.json and environment.properties sit beside the two tests' results
       When the tests run from a copy of the repository outside git
       Then the commit and the worktree are both recorded as "unknown"
+
+    # ../release/allium/release.allium, surface TraceVerification, guarantee RunLabelledWithTheCommitUnderTest;
+    # test-evidence.allium, rule ReadAllureResult and rule LabelRun
+    @allium-guarantee.RunLabelledWithTheCommitUnderTest
+    @item-03-004
+    Scenario: The loyly-clj spec bridge converts passed and failed scenario lines and auxiliary suites into Allure results
+      Given a loyly-clj spec output log with a passing line "ok @cycle-001 Live check accepts pinned contract" and a failing line "FAIL @cycle-002 (harness/specs/cycle.spec.feature:18): dirty commit"
+      And ALLURE_COMMIT set to "2491c71" and ALLURE_WORKTREE set to "dirty"
+      When the loyly-clj bridge converts the log into an Allure results directory
+      Then it emits a passed Allure result tagged "cycle-001" carrying commit "2491c71" and worktree "dirty"
+      And it emits a failed Allure result tagged "cycle-002" carrying commit "2491c71", worktree "dirty", and statusDetails message naming "harness/specs/cycle.spec.feature:18: dirty commit"
+      And RDM's Allure reader reconciles "cycle-001" as passed and "cycle-002" as failed with zero unreadable files
+      When the bridge records an auxiliary suite "loyly-formal" with exit code 0 and "loyly-analyze" with exit code 1
+      Then it emits untagged passed and failed Allure results with no orphan requirement tags
